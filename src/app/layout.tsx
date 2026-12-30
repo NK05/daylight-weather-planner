@@ -1,17 +1,12 @@
-import type { Metadata } from "next";
-import "weather-icons/css/weather-icons.css";
+import "@fontsource-variable/dm-sans";
 import "./globals.css";
-
-export const metadata: Metadata = {
-  title: "Weather App",
-  description: "Current weather by city using Open-Meteo."
+import "./upgrade.css";
+export const metadata = {
+  title: "Daylight | Weather planner",
+  description:
+    "Compare hourly precipitation and wind across seven days and find a daylight window for outdoor plans.",
 };
-
-export default function RootLayout({
-  children
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>{children}</body>

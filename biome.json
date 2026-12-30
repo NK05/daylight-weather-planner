@@ -1,0 +1,4 @@
+{
+  "linter":{"rules":{"recommended":true,"style":{"useTemplate":"off","noDescendingSpecificity":"off"}}},
+  "overrides":[{"includes":["src/components/Landscape.tsx"],"linter":{"rules":{"suspicious":{"noArrayIndexKey":"off"}}}}]
+}

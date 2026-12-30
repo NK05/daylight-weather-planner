@@ -1,207 +1,68 @@
-# Weather App
+# Daylight
 
-A premium responsive weather dashboard built with Next.js, TypeScript, Tailwind CSS, and the Open-Meteo API. The application allows users to search for any city and view current weather conditions through a polished, mobile-friendly interface with dynamic day/night theming and condition-aware weather icons.
+Knowing it might rain tomorrow helps. If you need two hours to work outside, the next question is when to start.
 
----
+Daylight compares hourly forecasts between sunrise and sunset. Choose a city and a day, set aside one to six hours, then decide how much wind or precipitation you can work with. On a phone, use the days above the duration buttons to compare plans without scrolling back and forth.
 
-## Features
+![Daylight showing current conditions, outdoor planner and the hourly forecast for Harare](docs/dashboard.png)
 
-- Search weather by city name
-- Default weather view for Harare on first load
-- Dynamic day/night and weather-aware visual themes
-- Sunrise/sunset-aware weather icons
-- Current temperature, condition, humidity, wind speed, cloud cover, city, and country display
-- Internal Next.js API route for server-side weather fetching
-- Loading, validation, city-not-found, and network error states
-- Responsive premium dashboard UI for mobile and desktop
-- Typed API responses and normalized weather models
-- Accessibility-focused form and loading behavior
+[Today's forecast](docs/today.png) · [Explore the planner](docs/planner.png) · [See the phone layout](docs/mobile.png)
 
----
+## How the planner decides
 
-## Tech Stack
+Suppose the forecast gives 09:00–11:00 hourly precipitation chances of 10% and 40%. The next two hours have 25% and 25%. Daylight picks 11:00–13:00 because its highest hourly chance is lower. Neither pair tells us the probability of rain over the entire two hours.
 
-- Next.js App Router
-- TypeScript
-- Tailwind CSS
-- Open-Meteo Geocoding API
-- Open-Meteo Forecast API
-- Weather Icons
-- Vercel-ready project structure
+1. Start with future whole hours in the city's local time. If sunset is at 18:33, a two-hour activity can start at 16:00 at the latest.
+2. Exclude blocks with missing probabilities, clock changes, forecast thunderstorms or hours outside your limits.
+3. Rank by the highest hourly precipitation chance, then by peak forecast wind. If both tie, take the earlier start.
 
----
+The highlighted columns show the chosen hours. Switch between precipitation, temperature and wind to see the trade-offs. By default, alternatives can overlap. Choose **Show non-overlapping times only** to keep the best window and skip any later choices that overlap an already selected period. This gives you different times to consider, though it may yield fewer than three options.
 
-## API Used
+Wind and temperature bars share a scale for each metric across the forecast week. Temperature bars show relative changes. Read the numbers for the displayed values. Wind uses forecast speeds at the hour, so gusts can be stronger. Check local warnings before heading out.
 
-This project uses Open-Meteo, which does not require an API key.
+## Under the hood
 
-### Geocoding API
-
-```txt
-https://geocoding-api.open-meteo.com/v1/search
+```text
+City search → Next.js API → Open-Meteo geocoding and forecast
+                                ↓
+React dashboard ← ranked windows ← local dates and hourly intervals
 ```
 
-### Forecast API
+The server converts timestamps using the city's time zone. Open-Meteo reports precipitation probability for the preceding hour, so the value at 11:00 belongs to the 10:00–11:00 column. The last interval is left blank when its end is unavailable.
 
-```txt
-https://api.open-meteo.com/v1/forecast
-```
+The browser remembers the location locally. It checks for updates every ten minutes while visible and when you return. If current conditions are over 45 minutes old or the forecast belongs to a previous day, planning pauses until fresh data arrives.
 
-The browser communicates only with the internal Next.js route:
+## What to keep in mind
 
-```txt
-/api/weather?city=Harare
-```
+- The planner compares the highest hourly chance in each window. It cannot predict whether your whole activity will stay dry.
+- Wind limits use the original forecast speed. The screen rounds speeds to one decimal place, including conversions to mph.
+- The planner does not account for gusts, heat exposure or local warnings. Missing sunrise or sunset times can leave a day without a recommendation.
+- The server reuses a successful forecast for up to five minutes within one running instance. It checks the local date and forecast age first. Simultaneous requests for the same place share a download. Refresh skips the stored forecast.
+- A first visit still depends on Open-Meteo. If an update fails, the previous forecast stays visible with a warning. A server restart clears the in-memory cache.
 
-The route handler fetches Open-Meteo data server-side, validates the response, normalizes the weather data, and returns a clean response to the frontend.
+## Run locally
 
----
+Use Node.js 24 and npm. Forecasts need internet access. No API key is required for this setup.
 
-## Setup
-
-Install dependencies:
-
-```bash
-npm install
-```
-
----
-
-## Run Locally
-
-Start the development server:
-
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-Open:
+Open [localhost:3000](http://localhost:3000). For a production build, stop the development server and run the following.
 
-```txt
-http://localhost:3000
-```
-
----
-
-## Build
-
-Run a production build:
-
-```bash
-npm run build
-```
-
-Run lint checks:
-
-```bash
+```sh
 npm run lint
-```
-
----
-
-## Deploy to Vercel
-
-1. Push the project to a GitHub repository
-2. Import the repository into Vercel
-3. Keep the default Next.js build settings
-4. Deploy
-
-No environment variables are required because Open-Meteo does not require an API key.
-
----
-
-## Architecture Overview
-
-The application uses a clean separation between UI and API logic.
-
-### Frontend
-
-- Built with Next.js App Router
-- Responsive dashboard UI using Tailwind CSS
-- Reusable components for search, weather display, loading states, and errors
-
-### Backend Route
-
-- Internal API route at `/api/weather`
-- Handles Open-Meteo requests server-side
-- Performs response validation and normalization
-- Prevents direct browser communication with external APIs
-
-### Weather Logic
-
-- Weather condition mapping utilities
-- Sunrise/sunset-aware day and night icon selection
-- Dynamic visual themes based on weather conditions
-
----
-
-## Optimization Highlights
-
-The application includes a final optimization pass focused on:
-
-- Improved error handling and validation
-- Open-Meteo request timeout protection
-- Safer API response parsing
-- Input normalization and validation
-- Accessibility improvements
-- Responsive layout refinements
-- UI consistency and visual polish
-- Cleaner TypeScript utilities and reusable helpers
-
----
-
-## Error Handling
-
-The application handles multiple edge cases including:
-
-- Empty or whitespace-only searches
-- Overly long city inputs
-- City not found responses
-- Failed API requests
-- Malformed API responses
-- Loading state duplication prevention
-- Friendly user-facing error messages
-
----
-
-## Trade-offs
-
-- The application uses the first Open-Meteo geocoding result for simplicity, which may be less precise for cities with shared names.
-- Weather data is fetched fresh on each request to prioritize current conditions over caching efficiency.
-- The project focuses on current weather conditions only to keep the experience lightweight and focused.
-- Weather Icons were chosen for improved condition-specific visuals without introducing heavy UI dependencies.
-
----
-
-## Future Improvements
-
-- Add a location disambiguation list when multiple cities match a search
-- Add recent searches or favorites
-- Support unit switching between Celsius/Fahrenheit and km/h/mph
-- Add multi-day and hourly forecasts
-- Add geolocation support for automatic local weather
-- Introduce caching for repeated requests
-- Add weather animations and richer visual transitions
-
----
-
-## Validation
-
-The project was validated with:
-
-```bash
-npm run lint
+npm run typecheck
+npm test
 npm run build
+npm start
 ```
 
-Additional manual testing included:
+In a second terminal, run `npm run test:browser` with Chrome installed. The browser suite uses fixed forecasts and a controlled clock. Run `node tests/live.mjs` separately to compare the Harare forecast with Open-Meteo. Run `node tests/search.cjs` to check live city selection and persistence. Set `BASE_URL` to test a different local port.
 
-- Default Harare weather load
-- Valid city searches
-- Invalid city handling
-- Empty search handling
-- Mobile responsiveness
-- Loading and error states
-- Dynamic weather icon rendering
+## Deployment and data
 
----
+Use a Next.js server with Node.js 24. The included Vercel configuration uses the Next.js preset. Static hosting alone cannot run the weather API.
+
+Forecasts from [Open-Meteo](https://open-meteo.com/en/docs) and place names from [GeoNames](https://www.geonames.org/) via [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). See [attribution and usage terms](https://open-meteo.com/en/terms).

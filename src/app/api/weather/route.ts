@@ -1,50 +1,52 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { fetchWeatherForCity } from "@/lib/openMeteo";
-import type { WeatherApiError, WeatherApiSuccess } from "@/types/weather";
-
-export const dynamic = "force-dynamic";
-
-const MAX_CITY_LENGTH = 100;
-
-function errorResponse(
-  error: WeatherApiError["error"],
-  code: WeatherApiError["code"],
-  status: number
-) {
-  return NextResponse.json<WeatherApiError>({ code, error }, { status });
-}
-
-export async function GET(request: NextRequest) {
-  const city = request.nextUrl.searchParams.get("city")?.replace(/\s+/g, " ").trim() ?? "";
-
-  if (!city) {
-    return errorResponse("Enter a city name to search.", "EMPTY_SEARCH", 400);
-  }
-
-  if (city.length > MAX_CITY_LENGTH) {
-    return errorResponse(
-      "City names must be 100 characters or fewer.",
-      "INVALID_SEARCH",
-      400
+import { boundedCache } from "@/lib/cache";
+import { localTime, isStale, type Report, type Location } from "@/lib/planner";
+const locations = boundedCache<Location[]>(
+  3600000,
+  128,
+  (items) => items.length > 0,
+);
+const forecasts = boundedCache<Report>(
+  300000,
+  64,
+  (r, now) =>
+    !isStale(now, r.now.epoch) &&
+    localTime(now, r.zone).slice(0, 10) === r.days[0].date,
+);
+import { places, report } from "@/lib/openMeteo";
+export async function GET(req: Request) {
+  const params = new URL(req.url).searchParams;
+  const city = params.get("city")?.trim().replace(/\s+/g, " ") || "";
+  const id = params.get("id");
+  if (city.length < 2 || city.length > 100)
+    return Response.json(
+      { error: "Enter a city name with 2 to 100 characters." },
+      { status: 400 },
     );
-  }
-
   try {
-    const weather = await fetchWeatherForCity(city);
-
-    if (!weather) {
-      return errorResponse(`No weather results found for "${city}".`, "CITY_NOT_FOUND", 404);
-    }
-
-    return NextResponse.json<WeatherApiSuccess>({ weather });
-  } catch (error) {
-    console.error("Weather API route failed", error);
-
-    return errorResponse(
-      "Weather data is temporarily unavailable. Please try again in a moment.",
-      "FAILED_API_REQUEST",
-      502
+    const matches = await locations(city.toLowerCase(), () => places(city));
+    if (!matches.length)
+      return Response.json(
+        { error: "No matching places. Try another spelling." },
+        { status: 404 },
+      );
+    if (params.has("search")) return Response.json({ matches });
+    const place = id ? matches.find((x) => String(x.id) === id) : matches[0];
+    if (!place)
+      return Response.json(
+        { error: "Search again to select this location." },
+        { status: 404 },
+      );
+    return Response.json({
+      weather: await forecasts(
+        String(place.id),
+        () => report(place),
+        params.get("fresh") === "1",
+      ),
+    });
+  } catch {
+    return Response.json(
+      { error: "Forecast unavailable. Please try again." },
+      { status: 502 },
     );
   }
 }

@@ -1,4 +1,4 @@
-import type { WeatherCondition, WeatherIconName } from "@/types/weather";
+import type { WeatherCondition } from "@/types/weather";
 
 const weatherCodes: Record<number, WeatherCondition> = {
   0: { label: "Clear sky" },
@@ -28,31 +28,9 @@ const weatherCodes: Record<number, WeatherCondition> = {
   86: { label: "Heavy snow showers", icon: "snow" },
   95: { label: "Thunderstorm", icon: "storm" },
   96: { label: "Thunderstorm with hail", icon: "storm" },
-  99: { label: "Severe thunderstorm with hail", icon: "storm" }
+  99: { label: "Severe thunderstorm with hail", icon: "storm" },
 };
 
 export function getWeatherCondition(code: number): WeatherCondition {
   return weatherCodes[code] ?? { label: "Unknown conditions" };
-}
-
-export function getWeatherIcon(
-  code: number,
-  isDaytime: boolean,
-  cloudCover: number
-): WeatherIconName {
-  const condition = getWeatherCondition(code);
-
-  if (condition.icon) {
-    return condition.icon;
-  }
-
-  if (cloudCover <= 20) {
-    return isDaytime ? "sun" : "moon";
-  }
-
-  if (cloudCover <= 70) {
-    return isDaytime ? "partly-cloudy-day" : "partly-cloudy-night";
-  }
-
-  return isDaytime ? "cloudy-day" : "cloudy-night";
 }

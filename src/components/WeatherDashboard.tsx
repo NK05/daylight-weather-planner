@@ -1,235 +1,332 @@
 "use client";
-
-import { useCallback, useEffect, useState } from "react";
-
-import { ErrorMessage } from "@/components/ErrorMessage";
-import { LoadingState } from "@/components/LoadingState";
-import { SearchForm } from "@/components/SearchForm";
-import { WeatherCard } from "@/components/WeatherCard";
-import { getWeatherVisualTheme, type WeatherVisualTheme } from "@/lib/weatherTheme";
-import type { WeatherApiResponse, WeatherData } from "@/types/weather";
-
-type WeatherDashboardProps = {
-  initialCity: string;
-};
-
-const MAX_CITY_LENGTH = 100;
-
-class WeatherClientError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "WeatherClientError";
-  }
-}
-
-function normalizeCityInput(value: string) {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-async function parseWeatherResponse(response: Response): Promise<WeatherData> {
-  let body: WeatherApiResponse | null = null;
-
-  try {
-    body = (await response.json()) as WeatherApiResponse;
-  } catch {
-    body = null;
-  }
-
-  if (!response.ok) {
-    throw new WeatherClientError(
-      body && "error" in body
-        ? body.error
-        : "Weather data is temporarily unavailable. Please try again in a moment."
-    );
-  }
-
-  if (!body || "error" in body || !("weather" in body)) {
-    throw new WeatherClientError(
-      "Weather data is temporarily unavailable. Please try again in a moment."
-    );
-  }
-
-  return body.weather;
-}
-
-async function requestWeather(city: string): Promise<WeatherData> {
-  try {
-    const response = await fetch(`/api/weather?city=${encodeURIComponent(city)}`);
-
-    return await parseWeatherResponse(response);
-  } catch (error) {
-    if (error instanceof WeatherClientError) {
-      throw error;
-    }
-
-    throw new WeatherClientError(
-      "Unable to reach the weather service. Check your connection and try again."
-    );
-  }
-}
-
-const pageThemeClasses: Record<
-  WeatherVisualTheme,
-  {
-    background: string;
-    eyebrow: string;
-    heading: string;
-    copy: string;
-  }
-> = {
-  day: {
-    background:
-      "bg-[linear-gradient(180deg,rgba(255,255,255,0.86)_0%,rgba(240,249,255,0.76)_38%,rgba(226,232,240,0.92)_100%),linear-gradient(135deg,#dbeafe_0%,#bae6fd_46%,#ecfeff_100%)]",
-    eyebrow: "text-sky-800",
-    heading: "text-slate-950",
-    copy: "text-slate-700"
-  },
-  night: {
-    background:
-      "bg-[linear-gradient(180deg,rgba(15,23,42,0.05)_0%,rgba(15,23,42,0.52)_100%),linear-gradient(135deg,#020617_0%,#111827_40%,#312e81_100%)]",
-    eyebrow: "text-indigo-100",
-    heading: "text-white",
-    copy: "text-indigo-50"
-  },
-  muted: {
-    background:
-      "bg-[linear-gradient(180deg,rgba(248,250,252,0.78)_0%,rgba(226,232,240,0.78)_42%,rgba(148,163,184,0.84)_100%),linear-gradient(135deg,#f8fafc_0%,#cbd5e1_48%,#64748b_100%)]",
-    eyebrow: "text-slate-700",
-    heading: "text-slate-950",
-    copy: "text-slate-700"
-  }
-};
-
-export function WeatherDashboard({ initialCity }: WeatherDashboardProps) {
-  const [query, setQuery] = useState(initialCity);
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const searchWeather = useCallback(async (city: string) => {
-    if (isLoading) {
-      return;
-    }
-
-    const trimmedCity = normalizeCityInput(city);
-
-    if (trimmedCity !== city) {
-      setQuery(trimmedCity);
-    }
-
-    if (!trimmedCity) {
-      setWeather(null);
-      setError("Enter a city name to search.");
-      return;
-    }
-
-    if (trimmedCity.length > MAX_CITY_LENGTH) {
-      setWeather(null);
-      setError("City names must be 100 characters or fewer.");
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-    setWeather(null);
-
-    try {
-      const nextWeather = await requestWeather(trimmedCity);
-      setWeather(nextWeather);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Failed to request weather data. Check your connection and try again."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [isLoading]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    requestWeather(initialCity)
-      .then((initialWeather) => {
-        if (isMounted) {
-          setWeather(initialWeather);
-        }
-      })
-      .catch((requestError) => {
-        if (isMounted) {
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : "Failed to request weather data. Check your connection and try again."
-          );
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [initialCity]);
-
-  const visualTheme = getWeatherVisualTheme(weather);
-  const theme = pageThemeClasses[visualTheme];
-
+import { separateSlots } from "@/lib/planner";
+import { useState } from "react";
+import {
+  MapPin,
+  Sunrise,
+  Sunset,
+  Search,
+  ArrowRight,
+  RefreshCw,
+  CalendarDays,
+} from "lucide-react";
+import { useForecast } from "./useForecast";
+import { Conditions, Icon } from "./Conditions";
+import { Timeline } from "./Timeline";
+import { Planner } from "./Planner";
+import {
+  defaults,
+  clock,
+  chance,
+  temp,
+  dateLabel,
+  dayLabel,
+  selectedDay,
+  rank,
+  isStale,
+  focusOffset,
+} from "@/lib/planner";
+export function WeatherDashboard({ initialCity }: { initialCity: string }) {
+  const {
+    data,
+    busy,
+    error,
+    local,
+    today,
+    tick,
+    selected,
+    setSelected,
+    query,
+    setQuery,
+    matches,
+    setMatches,
+    retry,
+    load,
+  } = useForecast(initialCity);
+  const [imperial, setImperial] = useState(false),
+    [limits, update] = useState(defaults),
+    [pick, setPick] = useState(""),
+    [page, setPage] = useState<{
+      date: string;
+      first: string;
+      signature: string;
+    } | null>(null);
+  const d = data && selectedDay(data.days, selected, today);
+  const stale =
+    data && (isStale(tick, data.now.epoch) || data.days[0].date !== today);
+  const hours =
+    data && d
+      ? data.hours.filter(
+          (h) => h.time.startsWith(d.date) && h.epoch + 3600000 > tick,
+        )
+      : [];
+  const [distinct, setDistinct] = useState(false);
+  const ranked = d && !stale ? rank(hours, d, tick, limits) : [];
+  const slots = distinct ? separateSlots(ranked) : ranked;
+  const active = Math.max(
+      0,
+      slots.slice(0, 3).findIndex((s) => s.start === pick),
+    ),
+    slot = slots[active];
+  const signature = slot?.start || "";
+  const manual =
+    page && page.date === d?.date && signature === page.signature
+      ? hours.findIndex((h) => h.time === page.first)
+      : -1;
+  const offset = manual < 0 ? focusOffset(hours, slot) : manual;
+  const label = d ? dayLabel(d.date, today) : "";
+  const reason = stale
+    ? "Refresh to get a current forecast."
+    : !d?.rise || !d.set
+      ? "Daylight times are unavailable."
+      : limits.from + limits.duration > limits.until
+        ? "The selected hours are shorter than this activity."
+        : !hours.length
+          ? "No forecast hours remain for this day."
+          : "";
   return (
-    <main
-      className={`min-h-screen overflow-hidden px-4 py-6 text-slate-950 transition-colors duration-700 sm:px-6 lg:px-8 ${theme.background}`}
-    >
-      <div className="mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-6xl flex-col justify-center gap-6 py-2 sm:py-8 lg:gap-8">
-        <header className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <p className={`text-xs font-semibold uppercase tracking-[0.18em] ${theme.eyebrow}`}>
-              Live Weather Intelligence
-            </p>
-            <h1
-              className={`mt-3 text-4xl font-semibold leading-tight tracking-normal transition-colors sm:text-5xl ${theme.heading}`}
-            >
-              Weather at a glance
-            </h1>
-            <p className={`mt-3 max-w-xl text-sm leading-6 transition-colors ${theme.copy}`}>
-              Search any city for current conditions, local day or night context, and
-              clean weather metrics.
-            </p>
-          </div>
-          <p className={`text-xs font-medium uppercase tracking-[0.16em] ${theme.copy}`}>
-            Open-Meteo
-          </p>
-        </header>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)] lg:items-start">
-          <section
-            aria-labelledby="weather-search-heading"
-            className="rounded-lg border border-white/65 bg-white/78 p-5 shadow-[0_28px_80px_-50px_rgba(15,23,42,0.85)] backdrop-blur-2xl transition duration-300 hover:bg-white/88 hover:shadow-[0_32px_90px_-52px_rgba(15,23,42,0.9)] sm:p-6"
-          >
-            <h2 className="text-base font-semibold text-slate-950" id="weather-search-heading">
-              Search location
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-slate-700">Default: Harare</p>
-            <div className="mt-5">
-              <SearchForm
-                isLoading={isLoading}
-                onChange={setQuery}
-                onSubmit={searchWeather}
-                value={query}
-              />
-            </div>
-          </section>
-
-          <section aria-busy={isLoading} aria-label="Weather result" className="min-h-[34rem]">
-            {isLoading ? <LoadingState /> : null}
-            {!isLoading && error ? <ErrorMessage message={error} /> : null}
-            {!isLoading && !error && weather ? <WeatherCard weather={weather} /> : null}
-          </section>
+    <main>
+      <header>
+        <div className="brand">
+          <Sunrise size={32} />
+          Daylight
         </div>
-      </div>
+        <div className="search">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void load({ query: query.trim() }, "search");
+            }}
+          >
+            <Search size={19} />
+            <input
+              type="search"
+              placeholder="Search for a city"
+              aria-label="City name"
+              maxLength={100}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setMatches([]);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setMatches([]);
+              }}
+              disabled={busy}
+            />
+            <button type="submit" disabled={busy} aria-label="Search">
+              <ArrowRight size={19} />
+            </button>
+          </form>
+          {matches.length > 0 && (
+            <div className="results">
+              <div>
+                Choose a location{" "}
+                <button type="button" onClick={() => setMatches([])}>
+                  Close
+                </button>
+              </div>
+              {matches.map((p) => (
+                <button
+                  type="button"
+                  key={p.id}
+                  onClick={() => {
+                    setPage(null);
+                    setPick("");
+                    void load({ query: query.trim(), id: p.id }, "choose");
+                  }}
+                >
+                  {[p.name, p.admin1, p.country].filter(Boolean).join(", ")}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="units">
+          {["°C", "°F"].map((x, i) => (
+            <button
+              type="button"
+              key={x}
+              aria-pressed={!!i === imperial}
+              onClick={() => setImperial(!!i)}
+            >
+              {x}
+            </button>
+          ))}
+        </div>
+      </header>
+      {busy && !data && (
+        <output className="waiting">
+          Checking daylight hours and weather conditions…
+        </output>
+      )}
+      {error && (
+        <div role="alert">
+          {error} {data ? "Previous forecast still shown. " : ""}
+          {!data && (
+            <button type="button" onClick={retry}>
+              Retry saved location
+            </button>
+          )}{" "}
+          <button
+            type="button"
+            onClick={() => load({ query: initialCity }, "choose")}
+          >
+            Load Harare
+          </button>
+        </div>
+      )}
+      {data && (
+        <>
+          <div className="location">
+            <div>
+              <h1>
+                <MapPin size={24} />
+                {data.place.name}
+                <span>
+                  {data.place.admin1 &&
+                  !data.place.admin1.startsWith(data.place.name)
+                    ? data.place.admin1 + ", "
+                    : ""}
+                  {data.place.country}
+                </span>
+              </h1>
+              <p>
+                {dateLabel(today, true)} · {clock(local)} local time · Forecast
+                for{" "}
+                {data.now.time.slice(0, 10) !== today
+                  ? data.now.time.slice(0, 10) + " "
+                  : ""}
+                {clock(data.now.time)}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="refresh"
+              onClick={() => retry()}
+              disabled={busy}
+            >
+              <RefreshCw size={16} />
+              {busy ? "Checking…" : "Refresh"}
+            </button>
+          </div>
+          {stale && (
+            <div role="alert">
+              Outdated forecast. Planning is paused until fresh data arrives.
+            </div>
+          )}
+          {d && (
+            <div className="grid">
+              <Conditions data={data} imperial={imperial} />
+              <Planner
+                distinct={distinct}
+                toggle={() => {
+                  setDistinct(!distinct);
+                  setPick("");
+                  setPage(null);
+                }}
+                dates={data.days
+                  .filter((x) => x.date >= today)
+                  .map((x) => x.date)}
+                currentDate={d.date}
+                changeDay={(date) => {
+                  setSelected(date);
+                  setPage(null);
+                  setPick("");
+                }}
+                limits={limits}
+                setLimits={(v) => {
+                  update(v);
+                  setPage(null);
+                  setPick("");
+                }}
+                slots={slots}
+                day={label}
+                reason={reason}
+                imperial={imperial}
+                active={active}
+                choose={(n) => {
+                  setPage(null);
+                  setPick(slots[n].start);
+                }}
+              />
+              <Timeline
+                week={data.hours}
+                hours={hours}
+                slot={slot}
+                imperial={imperial}
+                offset={offset}
+                label={label}
+                move={(n) =>
+                  setPage({ date: d.date, first: hours[n].time, signature })
+                }
+              />
+              <section className="box week">
+                <h2>
+                  <CalendarDays size={20} />
+                  7-day forecast
+                </h2>
+                {data.days
+                  .filter((day) => day.date >= today)
+                  .map((day) => (
+                    <button
+                      type="button"
+                      key={day.date}
+                      aria-pressed={d.date === day.date}
+                      onClick={() => {
+                        setSelected(day.date);
+                        setPick("");
+                        setPage(null);
+                      }}
+                    >
+                      <span>
+                        {day.date === today
+                          ? "Today"
+                          : dateLabel(day.date).slice(0, 3)}
+                        <small>
+                          {day.date.slice(8)}/{day.date.slice(5, 7)}
+                        </small>
+                      </span>
+                      <Icon code={day.code} />
+                      <small className="rain">
+                        <span className="sr">Peak precipitation </span>
+                        {chance(day.rain)}
+                      </small>
+                      <span className="range">
+                        {temp(day.low, imperial)}{" "}
+                        <b>{temp(day.high, imperial)}</b>
+                      </span>
+                    </button>
+                  ))}
+                <div className="sun">
+                  <span>
+                    <Sunrise size={18} />
+                    Rise {clock(d.rise)}
+                  </span>
+                  <span>
+                    <Sunset size={18} />
+                    Set {clock(d.set)}
+                  </span>
+                </div>
+              </section>
+            </div>
+          )}
+          <details className="explain">
+            <summary>How Daylight ranks the forecast</summary>Each block must
+            fit between sunrise and sunset and within your limits. The planner
+            skips incomplete hours, clock changes and forecast thunderstorms. It
+            compares the highest hourly precipitation chance, then peak wind,
+            then the earliest start. Percentages are hourly values, never added
+            together. A lower chance still allows rain. Check local warnings
+            before outdoor work.
+          </details>
+          <footer>
+            Forecast by <a href="https://open-meteo.com/">Open-Meteo</a> ·{" "}
+            {data.zone} · Daily percentages show peak hourly precipitation
+            chance.
+          </footer>
+        </>
+      )}
     </main>
   );
 }
