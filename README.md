@@ -1,5 +1,7 @@
 # Daylight
 
+[Open Daylight](https://daylight.techdemo.co.zw) · The free Render service may take about a minute to wake after inactivity.
+
 Knowing it might rain tomorrow helps. If you need two hours to work outside, the next question is when to start.
 
 Daylight compares hourly forecasts between sunrise and sunset. Choose a city and a day, set aside one to six hours, then decide how much wind or precipitation you can work with. On a phone, use the days above the duration buttons to compare plans without scrolling back and forth.
