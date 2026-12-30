@@ -34,7 +34,7 @@ The browser remembers the location locally. It checks for updates every ten minu
 
 ## What to keep in mind
 
-If the server finds your city but cannot retrieve its forecast, your browser requests the forecast directly from Open-Meteo using the city's coordinates. This sends your IP address to Open-Meteo. Both paths use the same validation and hourly alignment.
+On Render, the server resolves the city and the browser requests the forecast directly from Open-Meteo. This sends the selected city's coordinates and your IP address to Open-Meteo. Forecasts are cached for up to five minutes in the current tab. On other hosts, the server requests the forecast first and the browser can retry directly. Both paths use the same validation and hourly alignment.
 
 - The planner compares the highest hourly chance in each window. It cannot predict whether your whole activity will stay dry.
 - Wind limits use the original forecast speed. The screen rounds speeds to one decimal place, including conversions to mph.

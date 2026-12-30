@@ -36,6 +36,10 @@ export async function GET(req: Request) {
         { error: "Search again to select this location." },
         { status: 404 },
       );
+    // Render handles city selection. The browser fetches the public forecast
+    // directly because upstream forecast requests fail from this service.
+    if (process.env.RENDER === "true")
+      return Response.json({ place, source: "browser" });
     try {
       return Response.json({
         weather: await forecasts(

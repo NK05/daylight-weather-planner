@@ -1,6 +1,15 @@
 import { useEffect, useCallback, useRef, useState } from "react";
 import { localTime, type Report, type Location } from "../lib/planner";
 import { report as directForecast } from "../lib/openMeteo";
+import { boundedCache } from "../lib/cache";
+import { isStale } from "../lib/planner";
+const direct = boundedCache<Report>(
+  300000,
+  8,
+  (r, now) =>
+    !isStale(now, r.now.epoch) &&
+    localTime(now, r.zone).slice(0, 10) === r.days[0].date,
+);
 type Target = { query: string; id?: number };
 export function useForecast(initialCity: string) {
   const [data, setData] = useState<Report | null>(null),
@@ -41,9 +50,14 @@ export function useForecast(initialCity: string) {
           setMatches(body.matches);
           return;
         }
-        const report: Report = fallback
-          ? await directForecast(body.place)
-          : body.weather;
+        const report: Report =
+          fallback || body.source === "browser"
+            ? await direct(
+                String(body.place.id),
+                () => directForecast(body.place),
+                mode === "manual",
+              )
+            : body.weather;
         if (request.signal.aborted) return;
         current.current = { ...target, id: report.place.id };
         const now = Date.now();
