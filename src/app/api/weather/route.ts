@@ -36,13 +36,20 @@ export async function GET(req: Request) {
         { error: "Search again to select this location." },
         { status: 404 },
       );
-    return Response.json({
-      weather: await forecasts(
-        String(place.id),
-        () => report(place),
-        params.get("fresh") === "1",
-      ),
-    });
+    try {
+      return Response.json({
+        weather: await forecasts(
+          String(place.id),
+          () => report(place),
+          params.get("fresh") === "1",
+        ),
+      });
+    } catch {
+      return Response.json(
+        { place, error: "The server could not retrieve the forecast." },
+        { status: 502, headers: { "Cache-Control": "no-store" } },
+      );
+    }
   } catch {
     return Response.json(
       { error: "Forecast unavailable. Please try again." },

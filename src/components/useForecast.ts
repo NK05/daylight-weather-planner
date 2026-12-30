@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useRef, useState } from "react";
 import { localTime, type Report, type Location } from "../lib/planner";
+import { report as directForecast } from "../lib/openMeteo";
 type Target = { query: string; id?: number };
 export function useForecast(initialCity: string) {
   const [data, setData] = useState<Report | null>(null),
@@ -34,12 +35,16 @@ export function useForecast(initialCity: string) {
         });
         const body = await res.json();
         if (request.signal.aborted) return;
-        if (!res.ok) throw Error(body.error || "Request failed.");
+        const fallback = res.status === 502 && body.place && mode !== "search";
+        if (!res.ok && !fallback) throw Error(body.error || "Request failed.");
         if (mode === "search") {
           setMatches(body.matches);
           return;
         }
-        const report: Report = body.weather;
+        const report: Report = fallback
+          ? await directForecast(body.place)
+          : body.weather;
+        if (request.signal.aborted) return;
         current.current = { ...target, id: report.place.id };
         const now = Date.now();
         last.current = now;

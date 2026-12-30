@@ -34,6 +34,8 @@ The browser remembers the location locally. It checks for updates every ten minu
 
 ## What to keep in mind
 
+If the server finds your city but cannot retrieve its forecast, your browser requests the forecast directly from Open-Meteo using the city's coordinates. This sends your IP address to Open-Meteo. Both paths use the same validation and hourly alignment.
+
 - The planner compares the highest hourly chance in each window. It cannot predict whether your whole activity will stay dry.
 - Wind limits use the original forecast speed. The screen rounds speeds to one decimal place, including conversions to mph.
 - The planner does not account for gusts, heat exposure or local warnings. Missing sunrise or sunset times can leave a day without a recommendation.
